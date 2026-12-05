@@ -1,7 +1,8 @@
+import json
 import pytest
 
 from pydantic import ValidationError
-from src.models import Apartment, Tenant
+from src.models import Apartment, ApartmentEvent, Tenant
 
 
 def test_apartment_fields():
@@ -84,3 +85,41 @@ def test_tenant_from_dict():
     with pytest.raises(ValidationError):
         data['rent_pln'] = "1500PLN" # Invalid field
         wrong_tenant = Tenant(**data)
+
+
+def test_apartment_event_from_json_file(tmp_path):
+    events_data = [
+        {
+            "date": "2025-01-10",
+            "apartment": "apart-polanka",
+            "description": "Broken tap"
+        },
+        {
+            "date": "2025-01-11",
+            "apartment": "apart-polanka",
+            "amount_pln": 150.0,
+            "tenant": "tenant-1",
+            "description": "Tap fixed",
+            "solved": True
+        }
+    ]
+    file_path = tmp_path / "events.json"
+    file_path.write_text(json.dumps(events_data), encoding="utf-8")
+
+    events = ApartmentEvent.from_json_file(str(file_path))
+
+    assert len(events) == 2
+    assert isinstance(events[0], ApartmentEvent)
+    assert events[0].description == "Broken tap"
+    assert events[0].solved is False
+    assert events[1].amount_pln == 150.0
+    assert events[1].tenant == "tenant-1"
+    assert events[1].solved is True
+
+
+def test_apartment_event_from_json_file_not_a_list(tmp_path):
+    file_path = tmp_path / "invalid_events.json"
+    file_path.write_text(json.dumps({"date": "2025-01-10"}), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="Expected a list of apartment events"):
+        ApartmentEvent.from_json_file(str(file_path))
